@@ -19,7 +19,7 @@
 #define BAT_HEIGHT 0x08
 #define BALL_POSITION_Y_START 0x20
 #define BALL_POSITION_X_START 0x80
-#define BAT_POSITION_X 0x78
+#define BAT_POSITION_X 0x00
 #define BAT_POSITION_Y 0xbf
 
 /*
@@ -29,13 +29,14 @@ unsigned char sprite_shift;
 unsigned char sprite_height;
 unsigned char ball_sprite[8];
 unsigned char bat_sprite[4][8];
+unsigned char blank_sprite[8];
 unsigned char level;
 signed char lives;
 unsigned long frame_counter;
 unsigned short screen_addr;
 unsigned short* sprite_pointer;
 unsigned short ball_screen_position;
-unsigned short bat_screen_position[4];
+unsigned short bat_screen_position;
 unsigned short pitch;
 unsigned short duration;
 
@@ -76,42 +77,70 @@ int main(void)
 void titleScreen(void)
 {
     zx_border(0);
+
     unsigned char ballPositionX = rand() % BALL_POSITION_X_START;
     unsigned char ballPositionY = BALL_POSITION_Y_START + 10;
 
     unsigned char batPositionX = BAT_POSITION_X;
     unsigned char batPositionY = BAT_POSITION_Y;
+    unsigned char prevBatX = batPositionX;          // initialise properly
 
     signed char ballPositionXDirection = 1;
     signed char ballPositionYDirection = 1;
 
-    // Example beeper code
-    pitch = 0x00a0;
-    duration = 0x0100;
-
-    beep();
-
     while(1)
     {
         zx_border(5);
-        ballPositionX = ballPositionX + ballPositionXDirection;
-        ballPositionY = ballPositionY + ballPositionYDirection;
-        if (ballPositionX < BALL_MIN_LIMIT_X || ballPositionX > BALL_MAX_LIMIT_X) ballPositionXDirection = -ballPositionXDirection;
-        if (ballPositionY < (TOP_OF_WALL * level) - 1 || ballPositionY > BALL_MAX_LIMIT_Y) ballPositionYDirection = -ballPositionYDirection;
-        // Set point for the ball
-        ball_screen_position = setPoint(ballPositionX, ballPositionY, BALL_HEIGHT);
-        // Set point for bat
-        for(char i = 0; i < 4; i++)
+        frame_counter++;
+
+        // --- Ball movement ---
+        ballPositionX += ballPositionXDirection;
+        ballPositionY += ballPositionYDirection;
+
+        if (ballPositionX < BALL_MIN_LIMIT_X || ballPositionX > BALL_MAX_LIMIT_X)
+            ballPositionXDirection = -ballPositionXDirection;
+        if (ballPositionY < (TOP_OF_WALL * level) - 1 || ballPositionY > BALL_MAX_LIMIT_Y)
+            ballPositionYDirection = -ballPositionYDirection;
+
+        // --- Bat movement (slow for testing) ---
+        if (frame_counter % 16 == 3 && batPositionX < 224)
         {
-            bat_screen_position[i] = setPoint((unsigned char)(batPositionX + (8 * i)), batPositionY, BAT_HEIGHT);
+            zx_border(6);
+            batPositionX++;
         }
 
+        ball_screen_position = setPoint(ballPositionX, ballPositionY, BALL_HEIGHT);
+        bat_screen_position  = setPoint(batPositionX, batPositionY, BAT_HEIGHT);
+        unsigned char shift  = batPositionX & 7 | 0; // Set 0 for char movement; 7 for pixel movement
+
+        // ============================================================
+        // 3. Wait for vertical blank, then draw
+        // ============================================================
         intrinsic_halt();
-        setSpriteParametersAndDraw(ball_screen_position, ball_sprite, ballPositionX & 7, BALL_HEIGHT);
-        for (char i = 0; i < 4; i++)
+        unsigned char clearX = prevBatX;
+        unsigned char clearShift = clearX & 7;
+        unsigned char width = (clearShift == 0) ? 4 : 5;
+
+        for (unsigned char col = 0; col < width; col++)
         {
-            setSpriteParametersAndDraw(bat_screen_position[i], &bat_sprite[i][0], (batPositionX + i*8) & 7, BAT_HEIGHT);
+            unsigned short addr = setPoint(clearX + (col * 8), batPositionY, BAT_HEIGHT);
+            setSpriteParametersAndDraw(addr, blank_sprite, 0, BAT_HEIGHT);
         }
+
+        // Draw ball
+        setSpriteParametersAndDraw(ball_screen_position, ball_sprite,
+                                   ballPositionX & 7, BALL_HEIGHT);
+
+        // Draw the four bat segments
+        setSpriteParametersAndDraw(bat_screen_position + 0, &bat_sprite[0][0], shift, BAT_HEIGHT);
+        setSpriteParametersAndDraw(bat_screen_position + 1, &bat_sprite[1][0], shift, BAT_HEIGHT);
+        setSpriteParametersAndDraw(bat_screen_position + 2, &bat_sprite[2][0], shift, BAT_HEIGHT);
+        setSpriteParametersAndDraw(bat_screen_position + 3, &bat_sprite[3][0], shift, BAT_HEIGHT);
+
+        // ============================================================
+        // 4. Remember current position for next frame
+        // ============================================================
+        prevBatX = batPositionX;
     }
 }
 
@@ -219,10 +248,10 @@ shift_loop:
 
 no_shift:
         ld (hl), a                ; Write byte
-        inc hl
+        inc l
         ld a, c
         ld (hl), a                ; Write overflow bits
-        dec hl                    ; restore HL
+        dec l                     ; restore HL
 
         ; move up one scanline
         ld a, h
@@ -343,6 +372,15 @@ void setGraphics(void)
     bat_sprite[3][05] = 0b00001010;
     bat_sprite[3][06] = 0b00010100;
     bat_sprite[3][07] = 0b11111000;
+
+    blank_sprite[00] = 0;
+    blank_sprite[01] = 0;
+    blank_sprite[02] = 0;
+    blank_sprite[03] = 0;
+    blank_sprite[04] = 0;
+    blank_sprite[05] = 0;
+    blank_sprite[06] = 0;
+    blank_sprite[07] = 0;
 }
 
 /**
@@ -362,12 +400,8 @@ void initialiseVars(void)
     lives = 8;
     frame_counter = 0;
     sprite_pointer = ball_sprite;
-    ball_screen_position = (unsigned short) SCREEN_RAM;
-
-    for(char i = 0; i < 4; i++)
-    {
-        bat_screen_position[i] = SCREEN_RAM;
-    }
+    ball_screen_position = SCREEN_RAM;
+    bat_screen_position = SCREEN_RAM;
     pitch = 0;
     duration = 0;
 }
