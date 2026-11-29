@@ -7,9 +7,12 @@
  */
 unsigned char sprite_shift;
 unsigned char sprite_height;
-unsigned char main_sprite[16];
-unsigned short* sprite_data = main_sprite;
+unsigned char ball_sprite[8];
+unsigned char bat_sprite[4][8];
 unsigned short screen_addr;
+unsigned short* sprite_pointer;
+unsigned short ball_screen_position;
+unsigned short bat_screen_position[4];
 unsigned short pitch;
 unsigned short duration;
 
@@ -17,61 +20,65 @@ unsigned short duration;
  * Forward declarations
  */
 int main(void);
-void setPoint(unsigned char x, unsigned char y, unsigned char h);
-extern void drawSprite(void);
+unsigned short setPoint(unsigned char x, unsigned char y, unsigned short h);
+void setSpriteParametersAndDraw(unsigned short addr, unsigned short *spr, unsigned char shift, unsigned char height);
+void drawSprite(void);
 extern void beep(void);
+void setGraphics(void);
 
 /**
- * Main
+ * Main entry into the game.
+ *
+ * @param void
+ * @author Shaun B
+ * @return int
+ * @todo split out logic, add in controls, add beeps when ball is at bounds, add title screen
  */
 int main(void)
 {
+    zx_border(0);
     intrinsic_ei();
     zx_cls(PAPER_BLACK | INK_WHITE);
+    setGraphics();
 
-    // main_sprite[ 0] = 0b00000000;
-    // main_sprite[ 1] = 0b00000000;
-    // main_sprite[ 2] = 0b00000000;
-    // main_sprite[ 3] = 0b00000000;
-    // main_sprite[ 4] = 0b00000000;
-    // main_sprite[ 5] = 0b00000000;
-    // main_sprite[ 6] = 0b00000000;
-    // main_sprite[ 7] = 0b00000000;
-    main_sprite[00] = 0b00000000;
-    main_sprite[01] = 0b00011000;
-    main_sprite[02] = 0b00111100;
-    main_sprite[03] = 0b01111110;
-    main_sprite[04] = 0b01111110;
-    main_sprite[05] = 0b00111100;
-    main_sprite[06] = 0b00011000;
-    main_sprite[07] = 0b00000000;
+    unsigned char ballPositionX = 1;
+    unsigned char ballPositionY = 1;
+    // Height for all sprites in this instance
+    unsigned short _h = 8;
+    unsigned char batPositionX = 120;
+    unsigned char batPositionY = 182;
 
-    unsigned char _x = 1;
-    unsigned char _y = 1;
-    unsigned char _h = 8;
-
-    signed char _xDirection = 1;
-    signed char _yDirection = 1;
+    signed char ballPositionXDirection = 1;
+    signed char ballPositionYDirection = 1;
 
     // Example beeper code
     pitch = 0x00a0;
-    duration = 0x0600;
+    duration = 0x0100;
 
     beep();
 
     while(1)
     {
-        zx_border(1);
-        _x = _x + _xDirection;
-        _y = _y + _yDirection;
-        if (_x < 1 || _x > 247) _xDirection = -_xDirection;
-        if (_y < 1 || _y > 190) _yDirection = -_yDirection;
-
-        for(int i = 0; i < 2; i++)
+        zx_border(5);
+        ballPositionX = ballPositionX + ballPositionXDirection;
+        ballPositionY = ballPositionY + ballPositionYDirection;
+        if (ballPositionX < 1 || ballPositionX > 247) ballPositionXDirection = -ballPositionXDirection;
+        if (ballPositionY < 1 || ballPositionY > 190) ballPositionYDirection = -ballPositionYDirection;
+        // Set point for the ball
+        ball_screen_position = setPoint(ballPositionX, ballPositionY, _h);
+        // Set point for bat
+        for(char i = 0; i < 4; i++)
         {
-            intrinsic_halt();
+            char offSet = 8 * i;
+            bat_screen_position[i] = setPoint((unsigned char)(batPositionX + offSet), batPositionY, _h);
         }
-        setPoint(_x, _y, _h);
+
+        intrinsic_halt();
+        setSpriteParametersAndDraw(ball_screen_position, ball_sprite, ballPositionX & 7, _h);
+        for (unsigned char i = 0; i < 4; i++)
+        {
+            setSpriteParametersAndDraw(bat_screen_position[i], &bat_sprite[i][0], (batPositionX + i*8) & 7, _h);
+        }
     }
 }
 
@@ -83,41 +90,61 @@ int main(void)
  * @param unsigned char x - the x position
  * @param unsigned char y - the y position
  * @param unsigned char h - the height of the char | zero means default height of 16
- * @return void
+ * @return short
  * @author Shaun B
  */
-void setPoint(unsigned char x, unsigned char y, unsigned char h)
+unsigned short setPoint(unsigned char x, unsigned char y, unsigned short h)
 {
-    if (y > 191)
+    unsigned char px = x;
+    unsigned char py = y;
+    unsigned char height = h;
+    if (py > 191)
     {
-        y = 191;
+        py = 191;
     }
-    if (!h)
+    if (!height)
     {
-        if (y >= 15)
+        if (py >= 15)
         {
             sprite_height = 16;
         }
         else
         {
-            sprite_height = y + 1;
+            sprite_height = py + 1;
         }
     }
     else
     {
         if (y >= h)
         {
-            sprite_height = h;
+            sprite_height = height;
         }
         else
         {
-            sprite_height = h + 1;
+            sprite_height = height + 1;
         }
     }
+    zx_border(4);
 
-    sprite_shift  = x & 7;
+    return 0x4000 + ((py & 0x07) << 8) + ((py & 0x38) << 2) + ((py & 0xc0) << 5) + (px >> 3);
+}
 
-    screen_addr = 0x4000 + ((y & 0x07) << 8) + ((y & 0x38) << 2) + ((y & 0xC0) << 5) + (x >> 3);
+/**
+ * Sets globals just in time before each sprite is drawn to the screen
+ *
+ * @param unsigned short addr - the screen address for the sprite
+ * @param unsigned short spr - the sprite pointer
+ * @param unsigned char shift - the x shifted
+ * @param unsigned char height - the height of the sprite
+ * @author Shaun B
+ * @return void
+ */
+void setSpriteParametersAndDraw(unsigned short addr, unsigned short *spr, unsigned char shift, unsigned char height)
+{
+    screen_addr = addr;
+    sprite_pointer = spr;
+    sprite_shift = shift;
+    sprite_height = height;
     drawSprite();
 }
 
@@ -125,62 +152,61 @@ void setPoint(unsigned char x, unsigned char y, unsigned char h)
  * Draw sprite one byte across and h scan lines high (set by sprite_height global)
  *
  * @param void
- * @return void
  * @author Shaun B
+ * @return void
  */
 void drawSprite(void)
 {
     __asm
-        ld hl, (_screen_addr)     ; Screen address
-        ld de, (_sprite_data)     ; Sprite data
-        ld a, (_sprite_height)    ; Speite height (cropped near the top of screen)
-        ld b, a                   ; Number of lines to draw
+        ld   hl, (_screen_addr)
+        ld   de, (_sprite_pointer)
+        ld   b, (_sprite_height)
 
 draw_loop:
-        push bc                   ; Line counter pushed
+        push bc
 
-        ld a, (_sprite_shift)
-        ld c, a
+        ld   a, (_sprite_shift)
+        ld   c, a
 
-        ld a, (de)
-        inc de
+        ld   a, (de)
+        inc  de
 
-        ld b, c                   ; Shift amount
-        ld c, 0                   ; C will overflow the bits
+        ld   b, c
+        ld   c, 0
 
-        inc b
-        dec b
-        jr z, no_shift
+        inc  b
+        dec  b
+        jr   z, no_shift
 
 shift_loop:
-        srl a                     ; Shift sprite right
-        rr  c                     ; Bit --> C
+        srl  a
+        rr   c
         djnz shift_loop
 
 no_shift:
-        ld (hl), a                ; Write byte
-        inc hl
-        ld a, c
-        ld (hl), a                ; Write overflow bits
-        dec hl                    ; restore HL
+        ld   (hl), a
+        inc  hl
+        ld   a, c
+        ld   (hl), a
+        dec  hl
 
-move_up_scanline:
-        ld a, h
-        dec h
-        and 0x07
-        jr nz, same_zone
+        ; move up one scanline
+        ld   a, h
+        dec  h
+        and  0x07
+        jr   nz, same_zone
 
-        ld a, l
-        sub 0x20
-        ld l, a
-        jr c, same_zone
+        ld   a, l
+        sub  0x20
+        ld   l, a
+        jr   c, same_zone
 
-        ld a, h
-        add a, 0x08
-        ld h, a
+        ld   a, h
+        add  a, 0x08
+        ld   h, a
 
 same_zone:
-        pop bc                      ; Reset line counter
+        pop  bc
         djnz draw_loop
     __endasm;
 }
@@ -198,7 +224,7 @@ void beep(void)
 {
     __asm
         di
-        ld a, (0x5C48)              ; border colour in a
+        ld a, (0x5c48)              ; border colour in a
         rra
         rra
         rra
@@ -228,4 +254,61 @@ delay:
         jr nz, beep_loop
         ei
     __endasm;
+    zx_border(2);
+}
+
+/**
+ * Sets the graphics memory
+ *
+ * @param void
+ * @author Shaun B
+ * @return void
+ */
+void setGraphics(void)
+{
+    ball_sprite[00] = 0b00000000;
+    ball_sprite[01] = 0b00011000;
+    ball_sprite[02] = 0b00111100;
+    ball_sprite[03] = 0b01111110;
+    ball_sprite[04] = 0b01111110;
+    ball_sprite[05] = 0b00111100;
+    ball_sprite[06] = 0b00011000;
+    ball_sprite[07] = 0b00000000;
+
+    bat_sprite[0][00] = 0b00011111;
+    bat_sprite[0][01] = 0b00101000;
+    bat_sprite[0][02] = 0b01010000;
+    bat_sprite[0][03] = 0b01010000;
+    bat_sprite[0][04] = 0b01010000;
+    bat_sprite[0][05] = 0b01010000;
+    bat_sprite[0][06] = 0b00101000;
+    bat_sprite[0][07] = 0b00011111;
+
+    bat_sprite[1][00] = 0b11111111;
+    bat_sprite[1][01] = 0b00000000;
+    bat_sprite[1][02] = 0b00000000;
+    bat_sprite[1][03] = 0b00000000;
+    bat_sprite[1][04] = 0b00000000;
+    bat_sprite[1][05] = 0b00000000;
+    bat_sprite[1][06] = 0b00000000;
+    bat_sprite[1][07] = 0b11111111;
+
+    bat_sprite[2][00] = 0b11111111;
+    bat_sprite[2][01] = 0b00000000;
+    bat_sprite[2][02] = 0b00000000;
+    bat_sprite[2][03] = 0b00000000;
+    bat_sprite[2][04] = 0b00000000;
+    bat_sprite[2][05] = 0b00000000;
+    bat_sprite[2][06] = 0b00000000;
+    bat_sprite[2][07] = 0b11111111;
+
+    bat_sprite[3][00] = 0b11111000;
+    bat_sprite[3][01] = 0b00010100;
+    bat_sprite[3][02] = 0b00001010;
+    bat_sprite[3][03] = 0b00001010;
+    bat_sprite[3][04] = 0b00001010;
+    bat_sprite[3][05] = 0b00001010;
+    bat_sprite[3][06] = 0b00010100;
+    bat_sprite[3][07] = 0b11111000;
+    zx_border(1);
 }
