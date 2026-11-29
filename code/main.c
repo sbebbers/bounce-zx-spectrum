@@ -157,13 +157,13 @@ void setSpriteParametersAndDraw(unsigned short addr, unsigned short *spr, unsign
 void drawSprite(void)
 {
     __asm
-        ld hl, (_screen_addr)
-        ld de, (_sprite_pointer)
-        ld a, (_sprite_height)
-        ld b, a
+        ld hl, (_screen_addr)     ; Screen address
+        ld de, (_sprite_pointer)  ; Sprite data
+        ld a, (_sprite_height)    ; Speite height (cropped near the top of screen)
+        ld b, a                   ; Number of lines to draw
 
 draw_loop:
-        push bc
+        push bc                   ; Line counter pushed
 
         ld a, (_sprite_shift)
         ld c, a
@@ -171,24 +171,24 @@ draw_loop:
         ld a, (de)
         inc de
 
-        ld b, c
-        ld c, 0
+        ld b, c                   ; Shift amount
+        ld c, 0                   ; C will overflow the bits
 
         inc b
         dec b
         jr z, no_shift
 
 shift_loop:
-        srl a
-        rr c
+        srl a                     ; Shift sprite right
+        rr c                      ; Bit --> C
         djnz shift_loop
 
 no_shift:
-        ld (hl), a
+        ld (hl), a                ; Write byte
         inc hl
         ld a, c
-        ld (hl), a
-        dec hl
+        ld (hl), a                ; Write overflow bits
+        dec hl                    ; restore HL
 
         ; move up one scanline
         ld a, h
@@ -206,7 +206,7 @@ no_shift:
         ld h, a
 
 same_zone:
-        pop bc
+        pop bc                      ; Reset line counter
         djnz draw_loop
     __endasm;
 }
