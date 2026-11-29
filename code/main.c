@@ -15,6 +15,7 @@
 #define BALL_MIN_LIMIT_X 0x01
 #define BALL_MAX_LIMIT_X 0xf7
 #define BALL_MAX_LIMIT_Y 0xb7
+#define SPRITE_WIDTH 0x08
 #define BALL_HEIGHT 0x08
 #define BAT_HEIGHT 0x08
 #define BALL_POSITION_Y_START 0x20
@@ -27,6 +28,7 @@
  */
 unsigned char sprite_shift;
 unsigned char sprite_height;
+unsigned char sprite_width;
 unsigned char ball_sprite[8];
 unsigned char bat_sprite[4][8];
 unsigned char blank_sprite[8];
@@ -201,12 +203,13 @@ unsigned short setPoint(unsigned char x, unsigned char y, unsigned char h)
  * @author Shaun B
  * @return void
  */
-void setSpriteParametersAndDraw(unsigned short addr, unsigned short *spr, unsigned char shift, unsigned char height)
+void setSpriteParametersAndDraw(unsigned short addr, unsigned short *spr, unsigned char shift, unsigned char height, unsigned char width)
 {
     screen_addr = addr;
     sprite_pointer = spr;
     sprite_shift = shift;
     sprite_height = height;
+    sprite_width = width;
     drawSprite();
 }
 
@@ -225,26 +228,41 @@ void drawSprite(void)
         ld a, (_sprite_height)    ; Speite height (cropped near the top of screen)
         ld b, a                   ; Number of lines to draw
 
-draw_loop:
+line_loop:
         push bc                   ; Line counter pushed
+        push hl                   ; Screen address
 
         ld a, (_sprite_shift)
-        ld c, a
-
-        ld a, (de)
-        inc de
-
-        ld b, c                   ; Shift amount
-        ld c, 0                   ; C will overflow the bits
-
-        inc b
-        dec b
+        or a
         jr z, no_shift
 
+        ; shift !== 0
+        ld a, (_sprite_width)
+        ld b, a                   ; b is width
+        ld c, 0x00                ; c is the residual bits
+
+byte_s:
+        push bc                   ; save count and residual
+        ld a,(de)
+        inc de
+        ld b, (_sprite_shift)
+        ld a, c
+        or a
+
 shift_loop:
-        srl a                     ; Shift sprite right
-        rr c                      ; Bit --> C
-        djnz shift_loop
+        ld a, (_sprite_width)
+        ld b, a
+
+cpylp:
+        lc a, (de)
+        inc de
+        ld (hl), a
+        inc l
+        djnz cpylp
+        jr line_done
+
+line_done:
+        pop hl                    ; restores start address
 
 no_shift:
         ld (hl), a                ; Write byte
@@ -271,6 +289,10 @@ no_shift:
 same_zone:
         pop bc                      ; Reset line counter
         djnz draw_loop
+residual:
+        defb 0
+new_residual:
+        defb 0
     __endasm;
 }
 
