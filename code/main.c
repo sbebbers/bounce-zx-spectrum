@@ -220,58 +220,95 @@ void setSpriteParametersAndDraw(unsigned short addr, unsigned short *spr, unsign
  * @author Shaun B
  * @return void
  */
+unsigned char residual;
+unsigned char new_residual;
+unsigned char current_source;
 void drawSprite(void)
 {
     __asm
-        ld hl, (_screen_addr)     ; Screen address
-        ld de, (_sprite_pointer)  ; Sprite data
-        ld a, (_sprite_height)    ; Speite height (cropped near the top of screen)
-        ld b, a                   ; Number of lines to draw
+        ld hl, (_screen_addr)
+        ld de, (_sprite_pointer)
+        ld a, (_sprite_height)
+        ld b, a                   ; b = lines left
 
 line_loop:
-        push bc                   ; Line counter pushed
-        push hl                   ; Screen address
+        push bc                   ; save line counter
+        push hl                   ; save start address of this scan-line
 
         ld a, (_sprite_shift)
         or a
-        jr z, no_shift
+        jr z, noshift_line
 
-        ; shift !== 0
+        ; shifted case
+        xor a
+        ld (residual), a          ; residual = 0 at start of line
+
         ld a, (_sprite_width)
-        ld b, a                   ; b is width
-        ld c, 0x00                ; c is the residual bits
+        ld b, a                   ; B = bytes left on this line
 
-byte_s:
-        push bc                   ; save count and residual
-        ld a,(de)
+byte_loop:
+        push bc                   ; save byte counter
+
+        ; load source byte
+        ld a, (de)
         inc de
-        ld b, (_sprite_shift)
-        ld a, c
-        or a
+        ld (current_source), a
 
-shift_loop:
+        ; shift it _sprite_shift times A >> shift, C new residual
+        ld a, (_sprite_shift)
+        ld b, a
+        ld a, (current_source)
+        ld c, 0
+
+shift_inner:
+        srl a
+        rr c
+        djnz shift_inner
+
+        ; A source >> shift, C new residual
+        ld (new_residual), a      ; temporarily keep shifted value
+        ld a, c
+        ld (residual_save), a     ; we'll need the new residual in a moment
+                                  ; (or just leave it in C if you prefer)
+
+        ; output = old residual or shifted
+        ld a, (residual)
+        ld c, a
+        ld a, (new_residual)
+        or c
+        ld (hl), a
+        inc l
+
+        ; residual new residual for next byte
+        ld a, (residual_save)     ; the value we saved from C
+        ld (residual), a
+
+        pop bc                    ; restore byte counter
+        djnz byte_loop
+
+        ; write final residual (the extra byte)
+        ld a, (residual)
+        ld (hl), a
+        ; (no need to inc l — we're done with the line)
+
+        jr line_advance
+
+noshift_line:
+        ; straight copy
         ld a, (_sprite_width)
         ld b, a
 
-cpylp:
-        lc a, (de)
+copy_loop:
+        ld a, (de)
         inc de
         ld (hl), a
         inc l
-        djnz cpylp
-        jr line_done
+        djnz copy_loop
 
-line_done:
-        pop hl                    ; restores start address
+line_advance:
+        pop hl                    ; restore start-of-line screen address
 
-no_shift:
-        ld (hl), a                ; Write byte
-        inc l
-        ld a, c
-        ld (hl), a                ; Write overflow bits
-        dec l                     ; restore HL
-
-        ; move up one scanline
+        ; move HL up one scan-line (Spectrum non-linear layout)
         ld a, h
         dec h
         and 0x07
@@ -287,12 +324,15 @@ no_shift:
         ld h, a
 
 same_zone:
-        pop bc                      ; Reset line counter
-        djnz draw_loop
-residual:
-        defb 0
-new_residual:
-        defb 0
+        pop bc                    ; restore line counter
+        djnz line_loop
+        ret
+
+; temporaries (place them in a data section or just let the assembler put them here)
+residual:       defb 0
+new_residual:   defb 0
+current_source: defb 0
+residual_save:  defb 0
     __endasm;
 }
 
