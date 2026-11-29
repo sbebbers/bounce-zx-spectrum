@@ -20,7 +20,7 @@ unsigned short duration;
  * Forward declarations
  */
 int main(void);
-unsigned short setPoint(unsigned char x, unsigned char y, unsigned short h);
+unsigned short setPoint(unsigned char x, unsigned char y, unsigned char h);
 void setSpriteParametersAndDraw(unsigned short addr, unsigned short *spr, unsigned char shift, unsigned char height);
 void drawSprite(void);
 extern void beep(void);
@@ -44,7 +44,7 @@ int main(void)
     unsigned char ballPositionX = 1;
     unsigned char ballPositionY = 1;
     // Height for all sprites in this instance
-    unsigned short _h = 8;
+    unsigned char _h = 8;
     unsigned char batPositionX = 120;
     unsigned char batPositionY = 182;
 
@@ -69,13 +69,12 @@ int main(void)
         // Set point for bat
         for(char i = 0; i < 4; i++)
         {
-            char offSet = 8 * i;
-            bat_screen_position[i] = setPoint((unsigned char)(batPositionX + offSet), batPositionY, _h);
+            bat_screen_position[i] = setPoint((unsigned char)(batPositionX + (8 * i)), batPositionY, _h);
         }
 
         intrinsic_halt();
         setSpriteParametersAndDraw(ball_screen_position, ball_sprite, ballPositionX & 7, _h);
-        for (unsigned char i = 0; i < 4; i++)
+        for (char i = 0; i < 4; i++)
         {
             setSpriteParametersAndDraw(bat_screen_position[i], &bat_sprite[i][0], (batPositionX + i*8) & 7, _h);
         }
@@ -93,7 +92,7 @@ int main(void)
  * @return short
  * @author Shaun B
  */
-unsigned short setPoint(unsigned char x, unsigned char y, unsigned short h)
+unsigned short setPoint(unsigned char x, unsigned char y, unsigned char h)
 {
     unsigned char px = x;
     unsigned char py = y;
@@ -158,55 +157,56 @@ void setSpriteParametersAndDraw(unsigned short addr, unsigned short *spr, unsign
 void drawSprite(void)
 {
     __asm
-        ld   hl, (_screen_addr)
-        ld   de, (_sprite_pointer)
-        ld   b, (_sprite_height)
+        ld hl, (_screen_addr)
+        ld de, (_sprite_pointer)
+        ld a, (_sprite_height)
+        ld b, a
 
 draw_loop:
         push bc
 
-        ld   a, (_sprite_shift)
-        ld   c, a
+        ld a, (_sprite_shift)
+        ld c, a
 
-        ld   a, (de)
-        inc  de
+        ld a, (de)
+        inc de
 
-        ld   b, c
-        ld   c, 0
+        ld b, c
+        ld c, 0
 
-        inc  b
-        dec  b
-        jr   z, no_shift
+        inc b
+        dec b
+        jr z, no_shift
 
 shift_loop:
-        srl  a
-        rr   c
+        srl a
+        rr c
         djnz shift_loop
 
 no_shift:
-        ld   (hl), a
-        inc  hl
-        ld   a, c
-        ld   (hl), a
-        dec  hl
+        ld (hl), a
+        inc hl
+        ld a, c
+        ld (hl), a
+        dec hl
 
         ; move up one scanline
-        ld   a, h
-        dec  h
-        and  0x07
-        jr   nz, same_zone
+        ld a, h
+        dec h
+        and 0x07
+        jr nz, same_zone
 
-        ld   a, l
-        sub  0x20
-        ld   l, a
-        jr   c, same_zone
+        ld a, l
+        sub 0x20
+        ld l, a
+        jr c, same_zone
 
-        ld   a, h
-        add  a, 0x08
-        ld   h, a
+        ld a, h
+        add a, 0x08
+        ld h, a
 
 same_zone:
-        pop  bc
+        pop bc
         djnz draw_loop
     __endasm;
 }
