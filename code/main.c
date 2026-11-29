@@ -61,7 +61,6 @@ int main(void)
 {
     intrinsic_ei();
     zx_cls(PAPER_BLACK | INK_WHITE);
-    setGraphics();
     initialiseVars();
     titleScreen();
     return 0;
