@@ -2,6 +2,8 @@
 #include <input.h>
 #include <arch/zx.h>
 #include <intrinsic.h>
+#include <stdlib.h>
+
 /*
  * Global variables
  */
@@ -41,12 +43,12 @@ int main(void)
     zx_cls(PAPER_BLACK | INK_WHITE);
     setGraphics();
 
-    unsigned char ballPositionX = 1;
-    unsigned char ballPositionY = 1;
+    unsigned char ballPositionX = rand() % 232;
+    unsigned char ballPositionY = 12;
     // Height for all sprites in this instance
     unsigned char _h = 8;
     unsigned char batPositionX = 120;
-    unsigned char batPositionY = 182;
+    unsigned char batPositionY = 191;
 
     signed char ballPositionXDirection = 1;
     signed char ballPositionYDirection = 1;
@@ -254,7 +256,6 @@ delay:
         jr nz, beep_loop
         ei
     __endasm;
-    zx_border(2);
 }
 
 /**
@@ -310,5 +311,4 @@ void setGraphics(void)
     bat_sprite[3][05] = 0b00001010;
     bat_sprite[3][06] = 0b00010100;
     bat_sprite[3][07] = 0b11111000;
-    zx_border(1);
 }
