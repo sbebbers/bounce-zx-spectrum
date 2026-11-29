@@ -5,12 +5,33 @@
 #include <stdlib.h>
 
 /*
+ * Pre-processor symbols
+ */
+#define SCREEN_RAM 0x4000
+#define ATTRUBUTE_RAM 0x5800
+// Also used as a proxy for BALL_MIN_LIMIT_Y
+#define TOP_OF_WALL 0x08
+#define BOTTOM_OF_WALL 0x90
+#define BALL_MIN_LIMIT_X 0x01
+#define BALL_MAX_LIMIT_X 0xf7
+#define BALL_MAX_LIMIT_Y 0xb7
+#define BALL_HEIGHT 0x08
+#define BAT_HEIGHT 0x08
+#define BALL_POSITION_Y_START 0x20
+#define BALL_POSITION_X_START 0x80
+#define BAT_POSITION_X 0x78
+#define BAT_POSITION_Y 0xbf
+
+/*
  * Global variables
  */
 unsigned char sprite_shift;
 unsigned char sprite_height;
 unsigned char ball_sprite[8];
 unsigned char bat_sprite[4][8];
+unsigned char level;
+signed char lives;
+unsigned long frame_counter;
 unsigned short screen_addr;
 unsigned short* sprite_pointer;
 unsigned short ball_screen_position;
@@ -38,17 +59,29 @@ void setGraphics(void);
  */
 int main(void)
 {
-    zx_border(0);
     intrinsic_ei();
     zx_cls(PAPER_BLACK | INK_WHITE);
     setGraphics();
+    initialiseVars();
+    titleScreen();
+    return 0;
+}
 
-    unsigned char ballPositionX = rand() % 232;
-    unsigned char ballPositionY = 12;
-    // Height for all sprites in this instance
-    unsigned char _h = 8;
-    unsigned char batPositionX = 120;
-    unsigned char batPositionY = 191;
+/**
+ * Sets the title screen
+ *
+ * @param void
+ * @author Shaun B
+ * @return void
+ */
+void titleScreen(void)
+{
+    zx_border(0);
+    unsigned char ballPositionX = rand() % BALL_POSITION_X_START;
+    unsigned char ballPositionY = BALL_POSITION_Y_START + 10;
+
+    unsigned char batPositionX = BAT_POSITION_X;
+    unsigned char batPositionY = BAT_POSITION_Y;
 
     signed char ballPositionXDirection = 1;
     signed char ballPositionYDirection = 1;
@@ -64,21 +97,21 @@ int main(void)
         zx_border(5);
         ballPositionX = ballPositionX + ballPositionXDirection;
         ballPositionY = ballPositionY + ballPositionYDirection;
-        if (ballPositionX < 1 || ballPositionX > 247) ballPositionXDirection = -ballPositionXDirection;
-        if (ballPositionY < 1 || ballPositionY > 190) ballPositionYDirection = -ballPositionYDirection;
+        if (ballPositionX < BALL_MIN_LIMIT_X || ballPositionX > BALL_MAX_LIMIT_X) ballPositionXDirection = -ballPositionXDirection;
+        if (ballPositionY < (TOP_OF_WALL * level) - 1 || ballPositionY > BALL_MAX_LIMIT_Y) ballPositionYDirection = -ballPositionYDirection;
         // Set point for the ball
-        ball_screen_position = setPoint(ballPositionX, ballPositionY, _h);
+        ball_screen_position = setPoint(ballPositionX, ballPositionY, BALL_HEIGHT);
         // Set point for bat
         for(char i = 0; i < 4; i++)
         {
-            bat_screen_position[i] = setPoint((unsigned char)(batPositionX + (8 * i)), batPositionY, _h);
+            bat_screen_position[i] = setPoint((unsigned char)(batPositionX + (8 * i)), batPositionY, BAT_HEIGHT);
         }
 
         intrinsic_halt();
-        setSpriteParametersAndDraw(ball_screen_position, ball_sprite, ballPositionX & 7, _h);
+        setSpriteParametersAndDraw(ball_screen_position, ball_sprite, ballPositionX & 7, BALL_HEIGHT);
         for (char i = 0; i < 4; i++)
         {
-            setSpriteParametersAndDraw(bat_screen_position[i], &bat_sprite[i][0], (batPositionX + i*8) & 7, _h);
+            setSpriteParametersAndDraw(bat_screen_position[i], &bat_sprite[i][0], (batPositionX + i*8) & 7, BAT_HEIGHT);
         }
     }
 }
@@ -311,4 +344,31 @@ void setGraphics(void)
     bat_sprite[3][05] = 0b00001010;
     bat_sprite[3][06] = 0b00010100;
     bat_sprite[3][07] = 0b11111000;
+}
+
+/**
+ * Some initialisation of the global variables before use
+ *
+ * @param void
+ * @author Shaun B
+ * @return void
+ */
+void initialiseVars(void)
+{
+    sprite_shift = 0;
+    sprite_height = 16;
+    setGraphics();
+    screen_addr = SCREEN_RAM;
+    level = 1;
+    lives = 8;
+    frame_counter = 0;
+    sprite_pointer = ball_sprite;
+    ball_screen_position = (unsigned short) SCREEN_RAM;
+
+    for(char i = 0; i < 4; i++)
+    {
+        bat_screen_position[i] = SCREEN_RAM;
+    }
+    pitch = 0;
+    duration = 0;
 }
