@@ -57,6 +57,8 @@ unsigned short duration;
  * Forward declarations
  */
 int main(void);
+void titleScreen(void);
+signed char gamePump(void);
 unsigned short setPoint(unsigned char x, unsigned char y, unsigned char h);
 void addAttributeRow(void);
 void setSpriteParametersAndDraw(unsigned short addr, unsigned short *spr, unsigned char shift, unsigned char height, unsigned char width);
@@ -91,8 +93,24 @@ int main(void)
  */
 void titleScreen(void)
 {
-    zx_border(0);
+    zx_border(BLACK);
+    unsigned char key = in_inkey();
+    while (!key)
+    {
+        key = in_inkey();
+    }
+    signed game = gamePump();
+    if (game == -1)
+    {
+        titleScreen();
+    }
+}
 
+/**
+ *
+ */
+signed char gamePump(void)
+{
     // Used for last copies for ball positions
     unsigned char batPositionX = BAT_POSITION_X;
     unsigned char batPositionY = BAT_POSITION_Y;
@@ -138,9 +156,9 @@ void titleScreen(void)
     unsigned char _ballPositionY = 0;
     frame_counter = 1;
 
-    while(1)
+    while(lives)
     {
-        zx_border(5);
+        zx_border(GREEN);
 
         if (frame_counter % 2 == 1)
         {
@@ -215,6 +233,7 @@ void titleScreen(void)
         }
         _batPositionX = batPositionX;
     }
+    return lives;
 }
 
 /**
@@ -264,6 +283,14 @@ unsigned short setPoint(unsigned char x, unsigned char y, unsigned char h)
     return 0x4000 + ((py & 0x07) << 8) + ((py & 0x38) << 2) + ((py & 0xc0) << 5) + (px >> 3);
 }
 
+/**
+ * Adds a row of attributes to the screen so that the play area
+ * becomes smaller
+ *
+ * @param void
+ * @author Shaun B
+ * @return void
+ */
 void addAttributeRow(void)
 {
     __asm
