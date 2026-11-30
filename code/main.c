@@ -20,7 +20,7 @@
 #define BAT_HEIGHT 0x08
 #define BALL_POSITION_Y_START 0x20
 #define BALL_POSITION_X_START 0x80
-#define BAT_POSITION_X 0x00
+#define BAT_POSITION_X 0x80
 #define BAT_POSITION_Y 0xbf
 
 /*
@@ -70,7 +70,8 @@ int main(void)
 }
 
 /**
- * Sets the title screen
+ * Sets the title screen - still just sandboxing it
+ * will further separate out the concerns later
  *
  * @param void
  * @author Shaun B
@@ -94,26 +95,42 @@ void titleScreen(void)
         zx_border(5);
         frame_counter++;
 
-        // --- Ball movement ---
-        ballPositionX += ballPositionXDirection;
-        ballPositionY += ballPositionYDirection;
-
-        if (ballPositionX < BALL_MIN_LIMIT_X || ballPositionX > BALL_MAX_LIMIT_X)
-            ballPositionXDirection = -ballPositionXDirection;
-        if (ballPositionY < (TOP_OF_WALL * level) - 1 || ballPositionY > BALL_MAX_LIMIT_Y)
-            ballPositionYDirection = -ballPositionYDirection;
-
-        // --- Bat movement (slow for testing) ---
-        if (frame_counter % 16 == 3 && batPositionX < 224)
+        if (frame_counter % 2)
         {
-            zx_border(6);
-            batPositionX++;
+            ballPositionX += ballPositionXDirection;
+            ballPositionY += ballPositionYDirection;
+
+            if (ballPositionX < BALL_MIN_LIMIT_X || ballPositionX > BALL_MAX_LIMIT_X)
+            {
+                ballPositionXDirection = -ballPositionXDirection;
+            }
+            if (ballPositionY < (TOP_OF_WALL * level) - 1 || ballPositionY > BALL_MAX_LIMIT_Y)
+            {
+                ballPositionYDirection = -ballPositionYDirection;
+            }
+        }
+        ball_screen_position = setPoint(ballPositionX, ballPositionY, BALL_HEIGHT);
+
+        if (in_key_pressed(IN_KEY_SCANCODE_o) || in_key_pressed(IN_KEY_SCANCODE_z))
+        {
+            if (batPositionX > 0)
+            {
+                batPositionX--;
+            }
         }
 
-        ball_screen_position = setPoint(ballPositionX, ballPositionY, BALL_HEIGHT);
+        if (in_key_pressed(IN_KEY_SCANCODE_p) || in_key_pressed(IN_KEY_SCANCODE_x))
+        {
+            if (batPositionX < 226)
+            {
+                batPositionX++;
+            }
+        }
+
         bat_screen_position  = setPoint(batPositionX, batPositionY, BAT_HEIGHT);
         unsigned char shift  = batPositionX & 7; // Set 0 for char movement; 7 for pixel movement
 
+        // Wait for vblank
         intrinsic_halt();
 
         // Draw ball
@@ -368,16 +385,53 @@ delay:
  */
 void setGraphics(void)
 {
-    ball_sprite[00] = 0b00000000;
-    ball_sprite[01] = 0b00011000;
-    ball_sprite[02] = 0b00111100;
-    ball_sprite[03] = 0b01111110;
-    ball_sprite[04] = 0b01111110;
-    ball_sprite[05] = 0b00111100;
-    ball_sprite[06] = 0b00011000;
-    ball_sprite[07] = 0b00000000;
+    ball_sprite[0] = 0b00000000;
+    ball_sprite[1] = 0b00011000;
+    ball_sprite[2] = 0b00111100;
+    ball_sprite[3] = 0b01111110;
+    ball_sprite[4] = 0b01111110;
+    ball_sprite[5] = 0b00111100;
+    ball_sprite[6] = 0b00011000;
+    ball_sprite[7] = 0b00000000;
 
-    const unsigned char old[4][8] =
+    bat_sprite[0][0] = 0b00011111;
+    bat_sprite[1][0] = 0b00101000;
+    bat_sprite[2][0] = 0b01010000;
+    bat_sprite[3][0] = 0b01010000;
+    bat_sprite[4][0] = 0b01010000;
+    bat_sprite[5][0] = 0b01010000;
+    bat_sprite[6][0] = 0b00101000;
+    bat_sprite[7][0] = 0b00011111;
+
+    bat_sprite[0][1] = 0b11111111;
+    bat_sprite[1][1] = 0b00000000;
+    bat_sprite[2][1] = 0b00000000;
+    bat_sprite[3][1] = 0b00000000;
+    bat_sprite[4][1] = 0b00000000;
+    bat_sprite[5][1] = 0b00000000;
+    bat_sprite[6][1] = 0b00000000;
+    bat_sprite[7][1] = 0b11111111;
+
+    bat_sprite[0][2] = 0b11111111;
+    bat_sprite[1][2] = 0b00000000;
+    bat_sprite[2][2] = 0b00000000;
+    bat_sprite[3][2] = 0b00000000;
+    bat_sprite[4][2] = 0b00000000;
+    bat_sprite[5][2] = 0b00000000;
+    bat_sprite[6][2] = 0b00000000;
+    bat_sprite[7][2] = 0b11111111;
+
+    bat_sprite[0][3] = 0b11111000;
+    bat_sprite[1][3] = 0b00010100;
+    bat_sprite[2][3] = 0b00001010;
+    bat_sprite[3][3] = 0b00001010;
+    bat_sprite[4][3] = 0b00001010;
+    bat_sprite[5][3] = 0b00001010;
+    bat_sprite[6][3] = 0b00010100;
+    bat_sprite[7][3] = 0b11111000;
+
+    /*
+    unsigned char bat[4][8] =
     {
         {
             0b00011111,
@@ -425,9 +479,10 @@ void setGraphics(void)
     {
         for (char col = 0; col < 4; col++)
         {
-            bat_sprite[line][col] = old[col][line];
+            bat_sprite[line][col] = bat[col][line];
         }
     }
+    */
 
     for (char i = 0; i < 8; i++)
     {
