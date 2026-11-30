@@ -47,7 +47,7 @@ unsigned short duration;
  */
 int main(void);
 unsigned short setPoint(unsigned char x, unsigned char y, unsigned char h);
-void setSpriteParametersAndDraw(unsigned short addr, unsigned short *spr, unsigned char shift, unsigned char height);
+void setSpriteParametersAndDraw(unsigned short addr, unsigned short *spr, unsigned char shift, unsigned char height, unsigned char width);
 void drawSprite(void);
 extern void beep(void);
 void setGraphics(void);
@@ -85,7 +85,6 @@ void titleScreen(void)
 
     unsigned char batPositionX = BAT_POSITION_X;
     unsigned char batPositionY = BAT_POSITION_Y;
-    unsigned char prevBatX = batPositionX;          // initialise properly
 
     signed char ballPositionXDirection = 1;
     signed char ballPositionYDirection = 1;
@@ -113,36 +112,15 @@ void titleScreen(void)
 
         ball_screen_position = setPoint(ballPositionX, ballPositionY, BALL_HEIGHT);
         bat_screen_position  = setPoint(batPositionX, batPositionY, BAT_HEIGHT);
-        unsigned char shift  = batPositionX & 7 | 0; // Set 0 for char movement; 7 for pixel movement
+        unsigned char shift  = batPositionX & 7; // Set 0 for char movement; 7 for pixel movement
 
-        // ============================================================
-        // 3. Wait for vertical blank, then draw
-        // ============================================================
         intrinsic_halt();
-        unsigned char clearX = prevBatX;
-        unsigned char clearShift = clearX & 7;
-        unsigned char width = (clearShift == 0) ? 4 : 5;
-
-        for (unsigned char col = 0; col < width; col++)
-        {
-            unsigned short addr = setPoint(clearX + (col * 8), batPositionY, BAT_HEIGHT);
-            setSpriteParametersAndDraw(addr, blank_sprite, 0, BAT_HEIGHT);
-        }
 
         // Draw ball
-        setSpriteParametersAndDraw(ball_screen_position, ball_sprite,
-                                   ballPositionX & 7, BALL_HEIGHT);
+        setSpriteParametersAndDraw(ball_screen_position, ball_sprite, ballPositionX & 7, BALL_HEIGHT, 1);
 
         // Draw the four bat segments
-        setSpriteParametersAndDraw(bat_screen_position + 0, &bat_sprite[0][0], shift, BAT_HEIGHT);
-        setSpriteParametersAndDraw(bat_screen_position + 1, &bat_sprite[1][0], shift, BAT_HEIGHT);
-        setSpriteParametersAndDraw(bat_screen_position + 2, &bat_sprite[2][0], shift, BAT_HEIGHT);
-        setSpriteParametersAndDraw(bat_screen_position + 3, &bat_sprite[3][0], shift, BAT_HEIGHT);
-
-        // ============================================================
-        // 4. Remember current position for next frame
-        // ============================================================
-        prevBatX = batPositionX;
+        setSpriteParametersAndDraw(bat_screen_position + 0, &bat_sprite[0][0], shift, BAT_HEIGHT, 4);
     }
 }
 
@@ -399,50 +377,57 @@ void setGraphics(void)
     ball_sprite[06] = 0b00011000;
     ball_sprite[07] = 0b00000000;
 
-    bat_sprite[0][00] = 0b00011111;
-    bat_sprite[0][01] = 0b00101000;
-    bat_sprite[0][02] = 0b01010000;
-    bat_sprite[0][03] = 0b01010000;
-    bat_sprite[0][04] = 0b01010000;
-    bat_sprite[0][05] = 0b01010000;
-    bat_sprite[0][06] = 0b00101000;
-    bat_sprite[0][07] = 0b00011111;
+    const unsigned char old[4][8] =
+    {
+        {
+            0b00011111,
+            0b00101000,
+            0b01010000,
+            0b01010000,
+            0b01010000,
+            0b01010000,
+            0b00101000,
+            0b00011111
+        },
+        {
+            0b11111111,
+            0b00000000,
+            0b00000000,
+            0b00000000,
+            0b00000000,
+            0b00000000,
+            0b00000000,
+            0b11111111
+        },
+        {
+            0b11111111,
+            0b00000000,
+            0b00000000,
+            0b00000000,
+            0b00000000,
+            0b00000000,
+            0b00000000,
+            0b11111111
+        },
+        {
+            0b11111000,
+            0b00010100,
+            0b00001010,
+            0b00001010,
+            0b00001010,
+            0b00001010,
+            0b00010100,
+            0b11111000
+        }
+    };
 
-    bat_sprite[1][00] = 0b11111111;
-    bat_sprite[1][01] = 0b00000000;
-    bat_sprite[1][02] = 0b00000000;
-    bat_sprite[1][03] = 0b00000000;
-    bat_sprite[1][04] = 0b00000000;
-    bat_sprite[1][05] = 0b00000000;
-    bat_sprite[1][06] = 0b00000000;
-    bat_sprite[1][07] = 0b11111111;
-
-    bat_sprite[2][00] = 0b11111111;
-    bat_sprite[2][01] = 0b00000000;
-    bat_sprite[2][02] = 0b00000000;
-    bat_sprite[2][03] = 0b00000000;
-    bat_sprite[2][04] = 0b00000000;
-    bat_sprite[2][05] = 0b00000000;
-    bat_sprite[2][06] = 0b00000000;
-    bat_sprite[2][07] = 0b11111111;
-
-    bat_sprite[3][00] = 0b11111000;
-    bat_sprite[3][01] = 0b00010100;
-    bat_sprite[3][02] = 0b00001010;
-    bat_sprite[3][03] = 0b00001010;
-    bat_sprite[3][04] = 0b00001010;
-    bat_sprite[3][05] = 0b00001010;
-    bat_sprite[3][06] = 0b00010100;
-    bat_sprite[3][07] = 0b11111000;
-
-    blank_sprite[00] = 0;
-    blank_sprite[01] = 0;
-    blank_sprite[02] = 0;
-    blank_sprite[03] = 0;
-    blank_sprite[04] = 0;
-    blank_sprite[05] = 0;
-    blank_sprite[06] = 0;
-    blank_sprite[07] = 0;
+    for (char line = 0; line < 8; line++)
+    {
+        for (char col = 0; col < 4; col++)
+        {
+            bat_sprite[line][col] = old[col][line];
+        }
+    }
 }
 
 /**
