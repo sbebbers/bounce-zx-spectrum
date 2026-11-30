@@ -30,7 +30,7 @@ unsigned char sprite_shift;
 unsigned char sprite_height;
 unsigned char sprite_width;
 unsigned char ball_sprite[8];
-unsigned char bat_sprite[4][8];
+unsigned char bat_sprite[8][4];
 unsigned char blank_sprite[8];
 unsigned char level;
 signed char lives;
@@ -427,6 +427,11 @@ void setGraphics(void)
         {
             bat_sprite[line][col] = old[col][line];
         }
+    }
+
+    for (char i = 0; i < 8; i++)
+    {
+        blank_sprite[i] = 0b00000000;
     }
 }
 
