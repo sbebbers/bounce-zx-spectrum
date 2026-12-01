@@ -14,7 +14,7 @@
 #define BOTTOM_OF_WALL 0xa0
 #define BALL_MIN_LIMIT_X 0x01
 #define BALL_MAX_LIMIT_X 0xf7
-#define BALL_MAX_LIMIT_Y 0xb7
+#define BALL_MAX_LIMIT_Y 0xb8
 #define SPRITE_WIDTH 0x08
 #define BALL_HEIGHT 0x08
 #define BAT_HEIGHT 0x08
@@ -154,6 +154,8 @@ signed char gamePump(void)
 
     unsigned char _ballPositionX = 0;
     unsigned char _ballPositionY = 0;
+
+    intrinsic_halt();
     frame_counter = 1;
 
     while(lives)
