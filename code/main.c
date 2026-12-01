@@ -18,7 +18,7 @@
 #define SPRITE_WIDTH 0x08
 #define BALL_HEIGHT 0x08
 #define BAT_HEIGHT 0x08
-#define BALL_POSITION_Y_START 0x20
+#define BALL_POSITION_Y_START 0x42
 #define BALL_POSITION_X_START 0x80
 #define BAT_POSITION_X 0x80
 #define BAT_POSITION_Y 0xbf
@@ -45,6 +45,8 @@ unsigned char level;
 unsigned char levelAttribute[20];
 unsigned char currentLevel;
 signed char lives;
+unsigned short score;
+unsigned short highScore;
 unsigned long frame_counter;
 unsigned short screen_addr;
 unsigned short* sprite_pointer;
@@ -58,6 +60,8 @@ unsigned short duration;
  */
 int main(void);
 void titleScreen(void);
+void resetGameLevel(void);
+void printAt(unsigned char x, unsigned char y);
 signed char gamePump(void);
 unsigned short setPoint(unsigned char x, unsigned char y, unsigned char h);
 void addAttributeRow(void);
@@ -99,15 +103,69 @@ void titleScreen(void)
     {
         key = in_inkey();
     }
-    signed game = gamePump();
-    if (game == -1)
+    resetGameLevel();
+    if (gamePump() == -1)
     {
         titleScreen();
     }
 }
 
 /**
+ * Re-initialises some global vars and resets the score, level
+ * and number of lives
  *
+ * @param void
+ * @author Shaun B
+ * @return void
+ */
+void resetGameLevel(void)
+{
+    zx_cls(PAPER_BLACK | INK_WHITE);
+    zx_border(GREEN);
+
+    lives = 8;
+    score = 0;
+
+    putchar(19);
+    putchar(1); // Bright ON
+    putchar(17);
+    putchar(0); // Paper BLACK
+    putchar(16);
+    putchar(7); // Ink WHITE
+
+    printAt(0, 0);
+    printf("  Score:%3d0         Lives:%2d", score, lives);
+
+    sprite_shift = 0;
+    screen_addr = SCREEN_RAM;
+
+    sprite_pointer = ball_sprite;
+    ball_screen_position = SCREEN_RAM;
+    bat_screen_position = SCREEN_RAM;
+
+    // Set up for the player row at the bottom of the screen
+    currentLevel = (8 * GREEN) + BLACK;
+    level = 23;
+    addAttributeRow();
+
+    level = 0;
+    currentLevel = levelAttribute[level];
+    addAttributeRow();
+}
+
+void printAt(unsigned char x, unsigned char y)
+{
+    putchar(22);
+    putchar(y);
+    putchar(x);
+}
+
+/**
+ * The main game logic
+ *
+ * @param void
+ * @author Shaun B
+ * @return signed char
  */
 signed char gamePump(void)
 {
@@ -129,26 +187,6 @@ signed char gamePump(void)
     signed char ballPositionXDirection = 1;
     signed char ballPositionYDirection = 1;
 
-    // Set up for the player row at the bottom of the screen
-    currentLevel = (8 * GREEN) + BLACK;
-    level = 23;
-    addAttributeRow();
-
-    // reset level
-    level = 1;
-
-    // Test for level attribute
-    currentLevel = levelAttribute[level];
-    addAttributeRow();
-    level++;
-    currentLevel = levelAttribute[level];
-    addAttributeRow();
-    level++;
-    currentLevel = levelAttribute[level];
-    addAttributeRow();
-    level++;
-    currentLevel = levelAttribute[level];
-    addAttributeRow();
     unsigned char ballPositionX = rand() % BALL_POSITION_X_START;
     unsigned char ballPositionY = (BALL_POSITION_Y_START + (WALL_ROW_HEIGHT * level) - 1) + 8;
 
@@ -157,12 +195,11 @@ signed char gamePump(void)
 
     intrinsic_halt();
     frame_counter = 1;
+    unsigned char ballSpeed = 5;
 
     while(lives)
     {
-        zx_border(GREEN);
-
-        if (frame_counter % 2 == 1)
+        if (frame_counter % ballSpeed == 1)
         {
             ballPositionX += ballPositionXDirection;
             ballPositionY += ballPositionYDirection;
@@ -175,7 +212,41 @@ signed char gamePump(void)
             {
                 ballPositionYDirection = -ballPositionYDirection;
             }
+
+            if (ballPositionY == BAT_POSITION_Y - 0x06)
+            {
+                if (ballPositionX < batPositionX - 0x08 || ballPositionX > batPositionX + 0x20)
+                {
+                    lives--;
+                }
+                else
+                {
+                    score++;
+                    if (score == 1)
+                    {
+                        ballSpeed--;
+                        ballSpeed--;
+                    }
+                    if (score == 2)
+                    {
+                        level++;
+                    }
+                    if (score == 4)
+                    {
+                        ballSpeed--;
+                    }
+                    if (score == 5)
+                    {
+                        level++;
+                    }
+                    currentLevel = levelAttribute[level];
+                    addAttributeRow();
+                }
+                printAt(0, 0);
+                printf("  Score:%3d0         Lives:%2d", score, lives);
+            }
         }
+
         ball_screen_position = setPoint(ballPositionX, ballPositionY, BALL_HEIGHT);
 
         if (in_inkey() != 0)
@@ -235,7 +306,7 @@ signed char gamePump(void)
         }
         _batPositionX = batPositionX;
     }
-    return lives;
+    return -1;
 }
 
 /**
@@ -577,8 +648,10 @@ void initialiseVars(void)
     sprite_height = 16;
     setGraphics();
     screen_addr = SCREEN_RAM;
-    level = 1;
+    level = 0;
     lives = 8;
+    score = 0;
+    highScore = 0;
     frame_counter = 0;
     sprite_pointer = ball_sprite;
     ball_screen_position = SCREEN_RAM;
