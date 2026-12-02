@@ -14,11 +14,11 @@
 #define BOTTOM_OF_WALL 0xa0
 #define BALL_MIN_LIMIT_X 0x01
 #define BALL_MAX_LIMIT_X 0xf7
-#define BALL_MAX_LIMIT_Y 0xb8
+#define BALL_MAX_LIMIT_Y 0xb7
 #define SPRITE_WIDTH 0x08
 #define BALL_HEIGHT 0x08
 #define BAT_HEIGHT 0x08
-#define BALL_POSITION_Y_START 0x42
+#define BALL_POSITION_Y_START 0x72
 #define BALL_POSITION_X_START 0x80
 #define BAT_POSITION_X 0x80
 #define BAT_POSITION_Y 0xbf
@@ -47,6 +47,7 @@ unsigned char currentLevel;
 signed char lives;
 unsigned short score;
 unsigned short highScore;
+unsigned char _char[32];
 unsigned long frame_counter;
 unsigned short screen_addr;
 unsigned short* sprite_pointer;
@@ -61,8 +62,9 @@ unsigned short duration;
 int main(void);
 void titleScreen(void);
 void resetGameLevel(void);
-void printAt(unsigned char x, unsigned char y);
-void print(unsigned char *c);
+void printAt(unsigned char x, unsigned char y, unsigned char *c);
+void putNumber(unsigned char *dest, unsigned int value, unsigned char width);
+void gameStatusUpdate(void);
 signed char gamePump(void);
 unsigned short setPoint(unsigned char x, unsigned char y, unsigned char h);
 void addAttributeRow(void);
@@ -126,6 +128,7 @@ void resetGameLevel(void)
 
     lives = 8;
     score = 0;
+    gameStatusUpdate();
 
     sprite_shift = 0;
     screen_addr = SCREEN_RAM;
@@ -144,21 +147,41 @@ void resetGameLevel(void)
     addAttributeRow();
 }
 
-void printAt(unsigned char x, unsigned char y)
+void printAt(unsigned char x, unsigned char y, unsigned char *c)
 {
-    putchar(22);
-    putchar(y);
-    putchar(x);
-}
+    fputc(19, stdout); fputc(1, stdout);   // Bright ON
+    fputc(17, stdout); fputc(0, stdout);   // Paper BLACK
+    fputc(16, stdout); fputc(7, stdout);   // Ink WHITE
 
-void print(unsigned char *c)
-{
-    short i = 0;
-    while (c[i])
+    fputc(22, stdout);
+    fputc(y, stdout);
+    fputc(x, stdout);
+
+    unsigned char i = 0;
+    while (c[i] != 0)
     {
-        putchar(c[i]);
+        fputc(c[i], stdout);
         i++;
     }
+}
+
+void putNumber(unsigned char *dest, unsigned int value, unsigned char width)
+{
+    dest += width - 1;
+
+    for (unsigned char i = 0; i < width; i++)
+    {
+        *dest-- = (value % 10) + '0';
+        value /= 10;
+    }
+}
+
+void gameStatusUpdate(void)
+{
+    putNumber(&_char[7], score, 3);
+    putNumber(&_char[24], lives, 1);
+
+    printAt(0, 0, _char);
 }
 
 /**
@@ -196,12 +219,7 @@ signed char gamePump(void)
 
     intrinsic_halt();
     frame_counter = 1;
-    unsigned char ballSpeed = 5;
-    unsigned char _char[32];
-    for (unsigned char i = 0; i < 32; i++)
-    {
-        _char[i] = 0;
-    }
+    unsigned char ballSpeed = 9;
 
     while(lives)
     {
@@ -212,15 +230,25 @@ signed char gamePump(void)
 
             if (ballPositionX < BALL_MIN_LIMIT_X || ballPositionX > BALL_MAX_LIMIT_X)
             {
+                if (ballPositionXDirection == -2)
+                {
+                    ballPositionX = 0;
+                }
+                else if (ballPositionXDirection == 2)
+                {
+                    ballPositionX = 0xf8;
+                }
                 ballPositionXDirection = -ballPositionXDirection;
             }
-            if (ballPositionY < (16 + (WALL_ROW_HEIGHT * level)) - 1 || ballPositionY > BALL_MAX_LIMIT_Y)
+
+            if (ballPositionY <  ((16 + (WALL_ROW_HEIGHT * level)) - 1) || ballPositionY > BALL_MAX_LIMIT_Y)
             {
                 ballPositionYDirection = -ballPositionYDirection;
             }
 
-            if (ballPositionY == BAT_POSITION_Y - 0x06)
+            if (ballPositionY > BALL_MAX_LIMIT_Y)
             {
+                ballPositionYDirection = -abs(ballPositionYDirection);
                 if (ballPositionX < batPositionX - 0x08 || ballPositionX > batPositionX + 0x20)
                 {
                     lives--;
@@ -228,46 +256,39 @@ signed char gamePump(void)
                 else
                 {
                     score++;
-                    if (score == 1)
+                    level += ((score % 12) == 0);
+                    switch (score)
                     {
-                        ballSpeed--;
-                        ballSpeed--;
+                        case 1:
+                            ballSpeed--;
+                            ballSpeed--;
+                            ballSpeed--;
+                            level++;
+                            break;
+                        case 2:
+                        case 4:
+                        case 6:
+                            ballSpeed--;
+                            level++;
+                            break;
+                        case 3:
+                            ballSpeed--;
+                            break;
+                        case 8:
+                            level++;
+                            break;
+                        case 14:
+                            ballPositionYDirection = -2;
+                            ballPositionXDirection = -2;
+                            level++;
+                            break;
+                        default:
+                            break;
                     }
-                    if (score == 2)
-                    {
-                        level++;
-                    }
-                    if (score == 4)
-                    {
-                        ballSpeed--;
-                    }
-                    if (score == 5)
-                    {
-                        level++;
-                    }
-                    currentLevel = levelAttribute[level];
-                    addAttributeRow();
                 }
-                printAt(0, 2);
-
-                _char[0] = 'S';
-                _char[1] = 'c';
-                _char[2] = 'o';
-                _char[3] = 'r';
-                _char[4] = 'e';
-                _char[5] = ':';
-                _char[6] = 0;
-                print(_char);
-
-                printAt(0, 16);
-                _char[0] = 'L';
-                _char[1] = 'i';
-                _char[2] = 'v';
-                _char[3] = 'e';
-                _char[4] = 's';
-                _char[5] = ':';
-                _char[6] = 0;
-                print(_char);
+                currentLevel = levelAttribute[level];
+                addAttributeRow();
+                // gameStatusUpdate();
             }
         }
 
@@ -677,6 +698,36 @@ void initialiseVars(void)
     score = 0;
     highScore = 0;
     frame_counter = 0;
+
+    _char[0] = 'S';
+    _char[1] = 'c';
+    _char[2] = 'o';
+    _char[3] = 'r';
+    _char[4] = 'e';
+    _char[5] = ':';
+    _char[6] = ' ';
+    _char[7] = '0';
+    _char[8] = '0';
+    _char[9] = '0';
+    _char[10] = '0';
+    _char[11] = ' ';
+    _char[12] = ' ';
+    _char[13] = ' ';
+    _char[14] = ' ';
+    _char[15] = ' ';
+    _char[16] = ' ';
+    _char[17] = 'L';
+    _char[18] = 'i';
+    _char[19] = 'v';
+    _char[20] = 'e';
+    _char[21] = 's';
+    _char[22] = ':';
+    _char[23] = ' ';
+    _char[24] = '0';
+    for(unsigned char i=25; i< 32; i++)
+    {
+        _char[i] = 0;
+    }
     sprite_pointer = ball_sprite;
     ball_screen_position = SCREEN_RAM;
     bat_screen_position = SCREEN_RAM;
