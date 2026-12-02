@@ -62,6 +62,7 @@ int main(void);
 void titleScreen(void);
 void resetGameLevel(void);
 void printAt(unsigned char x, unsigned char y);
+void print(unsigned char *c);
 signed char gamePump(void);
 unsigned short setPoint(unsigned char x, unsigned char y, unsigned char h);
 void addAttributeRow(void);
@@ -126,16 +127,6 @@ void resetGameLevel(void)
     lives = 8;
     score = 0;
 
-    putchar(19);
-    putchar(1); // Bright ON
-    putchar(17);
-    putchar(0); // Paper BLACK
-    putchar(16);
-    putchar(7); // Ink WHITE
-
-    printAt(0, 0);
-    printf("  Score:%3d0         Lives:%2d", score, lives);
-
     sprite_shift = 0;
     screen_addr = SCREEN_RAM;
 
@@ -158,6 +149,16 @@ void printAt(unsigned char x, unsigned char y)
     putchar(22);
     putchar(y);
     putchar(x);
+}
+
+void print(unsigned char *c)
+{
+    short i = 0;
+    while (c[i])
+    {
+        putchar(c[i]);
+        i++;
+    }
 }
 
 /**
@@ -196,6 +197,11 @@ signed char gamePump(void)
     intrinsic_halt();
     frame_counter = 1;
     unsigned char ballSpeed = 5;
+    unsigned char _char[32];
+    for (unsigned char i = 0; i < 32; i++)
+    {
+        _char[i] = 0;
+    }
 
     while(lives)
     {
@@ -242,8 +248,26 @@ signed char gamePump(void)
                     currentLevel = levelAttribute[level];
                     addAttributeRow();
                 }
-                printAt(0, 0);
-                printf("  Score:%3d0         Lives:%2d", score, lives);
+                printAt(0, 2);
+
+                _char[0] = 'S';
+                _char[1] = 'c';
+                _char[2] = 'o';
+                _char[3] = 'r';
+                _char[4] = 'e';
+                _char[5] = ':';
+                _char[6] = 0;
+                print(_char);
+
+                printAt(0, 16);
+                _char[0] = 'L';
+                _char[1] = 'i';
+                _char[2] = 'v';
+                _char[3] = 'e';
+                _char[4] = 's';
+                _char[5] = ':';
+                _char[6] = 0;
+                print(_char);
             }
         }
 
