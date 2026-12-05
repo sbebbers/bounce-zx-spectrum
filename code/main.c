@@ -23,6 +23,7 @@
 #define BAT_POSITION_X 0x80
 #define BAT_POSITION_Y 0xbf
 #define CAPS_SHIFT 0x8000
+#define ROM_FONT 0x3d00
 #define BLACK 0x00
 #define BLUE 0x01
 #define RED 0x02
@@ -39,8 +40,13 @@ unsigned char sprite_shift;
 unsigned char sprite_height;
 unsigned char sprite_width;
 unsigned char ball_sprite[8];
-unsigned char bat_sprite[8][4];
-unsigned char blank_sprite[8];
+unsigned char bat_sprite_large[8][6];
+unsigned char bat_sprite_medium[8][5];
+unsigned char bat_sprite_small[8][4];
+unsigned char *current_bat;
+unsigned char batWidth = 6;
+unsigned char blank_ball_sprite[8];
+unsigned char blank_bat_sprite[8][6];
 unsigned char level;
 unsigned char levelAttribute[20];
 unsigned char currentLevel;
@@ -55,6 +61,9 @@ unsigned short ball_screen_position;
 unsigned short bat_screen_position;
 unsigned short pitch;
 unsigned short duration;
+unsigned char residual;
+unsigned char new_residual;
+unsigned char current_source;
 
 /*
  * Forward declarations
@@ -62,7 +71,8 @@ unsigned short duration;
 int main(void);
 void titleScreen(void);
 void resetGameLevel(void);
-void printAt(unsigned char x, unsigned char y, unsigned char *c);
+void printChar(unsigned char x, unsigned char y, unsigned char ch);
+void printAt(unsigned char x, unsigned char y, unsigned char *str);
 void putNumber(unsigned char *dest, unsigned int value, unsigned char width);
 void gameStatusUpdate(void);
 signed char gamePump(void);
@@ -70,8 +80,10 @@ unsigned short setPoint(unsigned char x, unsigned char y, unsigned char h);
 void addAttributeRow(void);
 void setSpriteParametersAndDraw(unsigned short addr, unsigned short *spr, unsigned char shift, unsigned char height, unsigned char width);
 void drawSprite(void);
-extern void beep(void);
+void beep(void);
 void setGraphics(void);
+void reduceBatWitdth(void);
+void initialiseVars(void);
 
 /**
  * Main entry into the game.
@@ -147,21 +159,26 @@ void resetGameLevel(void)
     addAttributeRow();
 }
 
-void printAt(unsigned char x, unsigned char y, unsigned char *c)
+void printChar(unsigned char x, unsigned char y, unsigned char ch)
 {
-    fputc(19, stdout); fputc(1, stdout);   // Bright ON
-    fputc(17, stdout); fputc(0, stdout);   // Paper BLACK
-    fputc(16, stdout); fputc(7, stdout);   // Ink WHITE
+    unsigned char *font = (unsigned char *)(ROM_FONT + (ch - 32) * 8);
+    unsigned short addr = SCREEN_RAM + ((y & 0x18) << 8) + ((y & 7) << 5) + x;
+    unsigned char *attr = (unsigned char *)(ATTRUBUTE_RAM + y * 32 + x);
 
-    fputc(22, stdout);
-    fputc(y, stdout);
-    fputc(x, stdout);
+    *attr = 0x47;
 
-    unsigned char i = 0;
-    while (c[i] != 0)
+    for (unsigned char i = 0; i < 8; i++)
     {
-        fputc(c[i], stdout);
-        i++;
+        *((unsigned char *)addr) = font[i];
+        addr += 256;
+    }
+}
+
+void printAt(unsigned char x, unsigned char y, unsigned char *str)
+{
+    while (*str)
+    {
+        printChar(x++, y, *str++);
     }
 }
 
@@ -196,6 +213,7 @@ signed char gamePump(void)
     // Used for last copies for ball positions
     unsigned char batPositionX = BAT_POSITION_X;
     unsigned char batPositionY = BAT_POSITION_Y;
+    current_bat = &bat_sprite_large[0][0];
 
     // Used for last copy of bat position
     unsigned char _batPositionX = 0;
@@ -213,6 +231,7 @@ signed char gamePump(void)
 
     unsigned char ballPositionX = rand() % BALL_POSITION_X_START;
     unsigned char ballPositionY = (BALL_POSITION_Y_START + (WALL_ROW_HEIGHT * level) - 1) + 8;
+    batWidth = 6;
 
     unsigned char _ballPositionX = 0;
     unsigned char _ballPositionY = 0;
@@ -220,35 +239,59 @@ signed char gamePump(void)
     intrinsic_halt();
     frame_counter = 1;
     unsigned char ballSpeed = 9;
+    signed char ballDirectionX = 0;
+    signed char ballDirectionY = 0;
 
     while(lives)
     {
-        if (frame_counter % ballSpeed == 1)
+        if (frame_counter % ballSpeed == 1 || ballSpeed == 1)
         {
             ballPositionX += ballPositionXDirection;
             ballPositionY += ballPositionYDirection;
 
             if (ballPositionX < BALL_MIN_LIMIT_X || ballPositionX > BALL_MAX_LIMIT_X)
             {
-                if (ballPositionXDirection == -2)
+                switch (ballPositionXDirection)
                 {
-                    ballPositionX = 0;
-                }
-                else if (ballPositionXDirection == 2)
-                {
-                    ballPositionX = 0xf8;
+                    case -2:
+                    case -3:
+                    case -4:
+                        ballPositionX = 0;
+                        break;
+                    case 2:
+                    case 3:
+                    case 4:
+                        ballPositionX = 0xf8;
+                        break;
+                    default:
+                        break;
                 }
                 ballPositionXDirection = -ballPositionXDirection;
             }
 
             if (ballPositionY <  ((16 + (WALL_ROW_HEIGHT * level)) - 1) || ballPositionY > BALL_MAX_LIMIT_Y)
             {
+                switch (ballPositionYDirection)
+                {
+                    case -2:
+                    case -3:
+                    case -4:
+                        ballPositionY = ((16 + (WALL_ROW_HEIGHT * level)) - 1);
+                        break;
+                    case 2:
+                    case 3:
+                    case 4:
+                        ballPositionY = BALL_MAX_LIMIT_Y;
+                        break;
+                    default:
+                        break;
+                }
                 ballPositionYDirection = -ballPositionYDirection;
             }
 
-            if (ballPositionY > BALL_MAX_LIMIT_Y)
+            if (ballPositionY >= BALL_MAX_LIMIT_Y)
             {
-                ballPositionYDirection = -abs(ballPositionYDirection);
+                ballPositionYDirection = -ballPositionYDirection;
                 if (ballPositionX < batPositionX - 0x08 || ballPositionX > batPositionX + 0x20)
                 {
                     lives--;
@@ -266,6 +309,10 @@ signed char gamePump(void)
                             level++;
                             break;
                         case 2:
+                            current_bat = &blank_bat_sprite[0][0];
+                            setSpriteParametersAndDraw(bat_screen_position, current_bat, batPositionX & 7, BAT_HEIGHT, batWidth);
+                            batWidth--;
+                            current_bat = &bat_sprite_medium[0][0];
                         case 4:
                         case 6:
                             ballSpeed--;
@@ -274,21 +321,50 @@ signed char gamePump(void)
                         case 3:
                             ballSpeed--;
                             break;
-                        case 8:
+                        case 5:
                             level++;
                             break;
+                        case 8:
+                            level++;
+                            current_bat = &blank_bat_sprite[0][0];
+                            setSpriteParametersAndDraw(bat_screen_position, current_bat, batPositionX & 7, BAT_HEIGHT, batWidth);
+                            batWidth--;
+                            current_bat = &bat_sprite_small[0][0];
+                            break;
                         case 14:
-                            ballPositionYDirection = -2;
-                            ballPositionXDirection = -2;
+                        case 18:
+                        case 27:
+                        case 32:
+                            ballDirectionX = ballPositionXDirection;
+                            ballDirectionY = ballPositionYDirection;
+                            if (ballDirectionX < 0)
+                            {
+                                ballPositionXDirection--;
+                            }
+                            else if (ballDirectionX > 0)
+                            {
+                                ballPositionXDirection++;
+                            }
+                            if (ballDirectionY < 0)
+                            {
+                                ballPositionYDirection--;
+                            }
+                            else if (ballDirectionY > 0)
+                            {
+                                ballPositionYDirection =- ballPositionYDirection;
+                                ballPositionYDirection--;
+                            }
+                            ballDirectionY = -ballPositionYDirection;
+
                             level++;
                             break;
                         default:
                             break;
                     }
                 }
+                gameStatusUpdate();
                 currentLevel = levelAttribute[level];
                 addAttributeRow();
-                // gameStatusUpdate();
             }
         }
 
@@ -298,7 +374,7 @@ signed char gamePump(void)
         {
             if (in_key_pressed(IN_KEY_SCANCODE_o | CAPS_SHIFT) || in_key_pressed(IN_KEY_SCANCODE_z | CAPS_SHIFT))
             {
-                if (batPositionX > 1)
+                if (batPositionX > 2)
                 {
                     batPositionX--;
                     batPositionX--;
@@ -306,7 +382,7 @@ signed char gamePump(void)
             }
             else if (in_key_pressed(IN_KEY_SCANCODE_o) || in_key_pressed(IN_KEY_SCANCODE_z))
             {
-                if (batPositionX > 0)
+                if (batPositionX > 1)
                 {
                     batPositionX--;
                 }
@@ -314,7 +390,7 @@ signed char gamePump(void)
 
             if (in_key_pressed(IN_KEY_SCANCODE_p | CAPS_SHIFT) || in_key_pressed(IN_KEY_SCANCODE_x | CAPS_SHIFT))
             {
-                if (batPositionX < 223)
+                if (batPositionX < (254 - (batWidth * 8)))
                 {
                     batPositionX++;
                     batPositionX++;
@@ -322,7 +398,7 @@ signed char gamePump(void)
             }
             else if (in_key_pressed(IN_KEY_SCANCODE_p) || in_key_pressed(IN_KEY_SCANCODE_x))
             {
-                if (batPositionX < 224)
+                if (batPositionX < (255 - (batWidth * 8)))
                 {
                     batPositionX++;
                 }
@@ -339,6 +415,10 @@ signed char gamePump(void)
         // Draw ball (if ball has moved)
         if (ballPositionX != _ballPositionX || ballPositionY != _ballPositionY)
         {
+            if (abs(ballPositionXDirection) > 1)
+            {
+                setSpriteParametersAndDraw(setPoint(_ballPositionX, _ballPositionY, BALL_HEIGHT), blank_ball_sprite, _ballPositionX & 7, BALL_HEIGHT, 1);
+            }
             setSpriteParametersAndDraw(ball_screen_position, ball_sprite, ballPositionX & 7, BALL_HEIGHT, 1);
         }
         _ballPositionX = ballPositionX;
@@ -347,7 +427,7 @@ signed char gamePump(void)
         // Draw the four bat segments (if bat has moved) or if ball is potentially hitting the bat
         if (batPositionX != _batPositionX || ballPositionY >= BAT_POSITION_Y - 0x08)
         {
-            setSpriteParametersAndDraw(bat_screen_position, &bat_sprite[0][0], shift, BAT_HEIGHT, 4);
+            setSpriteParametersAndDraw(bat_screen_position, current_bat, shift, BAT_HEIGHT, batWidth);
         }
         _batPositionX = batPositionX;
     }
@@ -638,46 +718,157 @@ void setGraphics(void)
     ball_sprite[6] = 0b00011000;
     ball_sprite[7] = 0b00000000;
 
-    bat_sprite[0][0] = 0b00011111;
-    bat_sprite[1][0] = 0b00101000;
-    bat_sprite[2][0] = 0b01010000;
-    bat_sprite[3][0] = 0b01010000;
-    bat_sprite[4][0] = 0b01010000;
-    bat_sprite[5][0] = 0b01010000;
-    bat_sprite[6][0] = 0b00101000;
-    bat_sprite[7][0] = 0b00011111;
+    // Large sprite
+    bat_sprite_large[0][0] = 0b00011111;
+    bat_sprite_large[1][0] = 0b00110100;
+    bat_sprite_large[2][0] = 0b00101000;
+    bat_sprite_large[3][0] = 0b00101000;
+    bat_sprite_large[4][0] = 0b00101000;
+    bat_sprite_large[5][0] = 0b00101000;
+    bat_sprite_large[6][0] = 0b00110100;
+    bat_sprite_large[7][0] = 0b00011111;
 
-    bat_sprite[0][1] = 0b11111111;
-    bat_sprite[1][1] = 0b00000000;
-    bat_sprite[2][1] = 0b00000000;
-    bat_sprite[3][1] = 0b00000000;
-    bat_sprite[4][1] = 0b00000000;
-    bat_sprite[5][1] = 0b00000000;
-    bat_sprite[6][1] = 0b00000000;
-    bat_sprite[7][1] = 0b11111111;
+    bat_sprite_large[0][1] = 0b11111111;
+    bat_sprite_large[1][1] = 0b00000000;
+    bat_sprite_large[2][1] = 0b00000000;
+    bat_sprite_large[3][1] = 0b00000000;
+    bat_sprite_large[4][1] = 0b00000000;
+    bat_sprite_large[5][1] = 0b00000000;
+    bat_sprite_large[6][1] = 0b00000000;
+    bat_sprite_large[7][1] = 0b11111111;
 
-    bat_sprite[0][2] = 0b11111111;
-    bat_sprite[1][2] = 0b00000000;
-    bat_sprite[2][2] = 0b00000000;
-    bat_sprite[3][2] = 0b00000000;
-    bat_sprite[4][2] = 0b00000000;
-    bat_sprite[5][2] = 0b00000000;
-    bat_sprite[6][2] = 0b00000000;
-    bat_sprite[7][2] = 0b11111111;
+    bat_sprite_large[0][2] = 0b11111111;
+    bat_sprite_large[1][2] = 0b00000000;
+    bat_sprite_large[2][2] = 0b00000000;
+    bat_sprite_large[3][2] = 0b00000000;
+    bat_sprite_large[4][2] = 0b00000000;
+    bat_sprite_large[5][2] = 0b00000000;
+    bat_sprite_large[6][2] = 0b00000000;
+    bat_sprite_large[7][2] = 0b11111111;
 
-    bat_sprite[0][3] = 0b11111000;
-    bat_sprite[1][3] = 0b00010100;
-    bat_sprite[2][3] = 0b00001010;
-    bat_sprite[3][3] = 0b00001010;
-    bat_sprite[4][3] = 0b00001010;
-    bat_sprite[5][3] = 0b00001010;
-    bat_sprite[6][3] = 0b00010100;
-    bat_sprite[7][3] = 0b11111000;
+    bat_sprite_large[0][3] = 0b11111111;
+    bat_sprite_large[1][3] = 0b00000000;
+    bat_sprite_large[2][3] = 0b00000000;
+    bat_sprite_large[3][3] = 0b00000000;
+    bat_sprite_large[4][3] = 0b00000000;
+    bat_sprite_large[5][3] = 0b00000000;
+    bat_sprite_large[6][3] = 0b00000000;
+    bat_sprite_large[7][3] = 0b11111111;
+
+    bat_sprite_large[0][4] = 0b11111111;
+    bat_sprite_large[1][4] = 0b00000000;
+    bat_sprite_large[2][4] = 0b00000000;
+    bat_sprite_large[3][4] = 0b00000000;
+    bat_sprite_large[4][4] = 0b00000000;
+    bat_sprite_large[5][4] = 0b00000000;
+    bat_sprite_large[6][4] = 0b00000000;
+    bat_sprite_large[7][4] = 0b11111111;
+
+    bat_sprite_large[0][5] = 0b11111000;
+    bat_sprite_large[1][5] = 0b00101100;
+    bat_sprite_large[2][5] = 0b00010100;
+    bat_sprite_large[3][5] = 0b00010100;
+    bat_sprite_large[4][5] = 0b00010100;
+    bat_sprite_large[5][5] = 0b00010100;
+    bat_sprite_large[6][5] = 0b00101100;
+    bat_sprite_large[7][5] = 0b11111000;
+
+    // Med sprite
+    bat_sprite_medium[0][0] = 0b00011111;
+    bat_sprite_medium[1][0] = 0b00110100;
+    bat_sprite_medium[2][0] = 0b00101000;
+    bat_sprite_medium[3][0] = 0b00101000;
+    bat_sprite_medium[4][0] = 0b00101000;
+    bat_sprite_medium[5][0] = 0b00101000;
+    bat_sprite_medium[6][0] = 0b00110100;
+    bat_sprite_medium[7][0] = 0b00011111;
+
+    bat_sprite_medium[0][1] = 0b11111111;
+    bat_sprite_medium[1][1] = 0b00000000;
+    bat_sprite_medium[2][1] = 0b00000000;
+    bat_sprite_medium[3][1] = 0b00000000;
+    bat_sprite_medium[4][1] = 0b00000000;
+    bat_sprite_medium[5][1] = 0b00000000;
+    bat_sprite_medium[6][1] = 0b00000000;
+    bat_sprite_medium[7][1] = 0b11111111;
+
+    bat_sprite_medium[0][2] = 0b11111111;
+    bat_sprite_medium[1][2] = 0b00000000;
+    bat_sprite_medium[2][2] = 0b00000000;
+    bat_sprite_medium[3][2] = 0b00000000;
+    bat_sprite_medium[4][2] = 0b00000000;
+    bat_sprite_medium[5][2] = 0b00000000;
+    bat_sprite_medium[6][2] = 0b00000000;
+    bat_sprite_medium[7][2] = 0b11111111;
+
+    bat_sprite_medium[0][3] = 0b11111111;
+    bat_sprite_medium[1][3] = 0b00000000;
+    bat_sprite_medium[2][3] = 0b00000000;
+    bat_sprite_medium[3][3] = 0b00000000;
+    bat_sprite_medium[4][3] = 0b00000000;
+    bat_sprite_medium[5][3] = 0b00000000;
+    bat_sprite_medium[6][3] = 0b00000000;
+    bat_sprite_medium[7][3] = 0b11111111;
+
+    bat_sprite_medium[0][4] = 0b11111000;
+    bat_sprite_medium[1][4] = 0b00101100;
+    bat_sprite_medium[2][4] = 0b00010100;
+    bat_sprite_medium[3][4] = 0b00010100;
+    bat_sprite_medium[4][4] = 0b00010100;
+    bat_sprite_medium[5][4] = 0b00010100;
+    bat_sprite_medium[6][4] = 0b00101100;
+    bat_sprite_medium[7][4] = 0b11111000;
+
+    // Small
+    bat_sprite_small[0][0] = 0b00011111;
+    bat_sprite_small[1][0] = 0b00110100;
+    bat_sprite_small[2][0] = 0b00101000;
+    bat_sprite_small[3][0] = 0b00101000;
+    bat_sprite_small[4][0] = 0b00101000;
+    bat_sprite_small[5][0] = 0b00101000;
+    bat_sprite_small[6][0] = 0b00110100;
+    bat_sprite_small[7][0] = 0b00011111;
+
+    bat_sprite_small[0][1] = 0b11111111;
+    bat_sprite_small[1][1] = 0b00000000;
+    bat_sprite_small[2][1] = 0b00000000;
+    bat_sprite_small[3][1] = 0b00000000;
+    bat_sprite_small[4][1] = 0b00000000;
+    bat_sprite_small[5][1] = 0b00000000;
+    bat_sprite_small[6][1] = 0b00000000;
+    bat_sprite_small[7][1] = 0b11111111;
+
+    bat_sprite_small[0][2] = 0b11111111;
+    bat_sprite_small[1][2] = 0b00000000;
+    bat_sprite_small[2][2] = 0b00000000;
+    bat_sprite_small[3][2] = 0b00000000;
+    bat_sprite_small[4][2] = 0b00000000;
+    bat_sprite_small[5][2] = 0b00000000;
+    bat_sprite_small[6][2] = 0b00000000;
+    bat_sprite_small[7][2] = 0b11111111;
+
+    bat_sprite_small[0][3] = 0b11111000;
+    bat_sprite_small[1][3] = 0b00101100;
+    bat_sprite_small[2][3] = 0b00010100;
+    bat_sprite_small[3][3] = 0b00010100;
+    bat_sprite_small[4][3] = 0b00010100;
+    bat_sprite_small[5][3] = 0b00010100;
+    bat_sprite_small[6][3] = 0b00101100;
+    bat_sprite_small[7][3] = 0b11111000;
 
     for (char i = 0; i < 8; i++)
     {
-        blank_sprite[i] = 0b00000000;
+        blank_ball_sprite[i] = 0b00000000;
+
+        for (char j = 0; j < 6; j++)
+        {
+            blank_bat_sprite[i][j] = 0b00000000;
+        }
     }
+}
+
+void reduceBatWitdth(void)
+{
 }
 
 /**
